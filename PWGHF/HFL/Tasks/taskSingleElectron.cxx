@@ -234,6 +234,14 @@ struct HfTaskSingleElectron {
     histos.add("hDcaSignedHadron", "TPC hadron band, before TOF selection;#it{p}_{T} (GeV/#it{c});DCA_{xy} #times #it{q} #times sign(#it{B}) (cm)", kTH2D, {{axisPtEl}, {axisDcaSig}});
     histos.add("hDcaSignedHadronAfterTofCut", "TPC hadron band, after TOF selection;#it{p}_{T} (GeV/#it{c});DCA_{xy} #times #it{q} #times sign(#it{B}) (cm)", kTH2D, {{axisPtEl}, {axisDcaSig}});
 
+    // DCA_xy x q x sign(B) per MC electron source
+    if (doprocessMc) {
+      histos.add("hDcaSignedBeauty", "MC truth e^{#pm} from beauty (direct and via charm), after track selection;#it{p}_{T} (GeV/#it{c});DCA_{xy} #times #it{q} #times sign(#it{B}) (cm)", kTH2D, {{axisPtEl}, {axisDcaSig}});
+      histos.add("hDcaSignedCharm", "MC truth e^{#pm} from prompt charm, after track selection;#it{p}_{T} (GeV/#it{c});DCA_{xy} #times #it{q} #times sign(#it{B}) (cm)", kTH2D, {{axisPtEl}, {axisDcaSig}});
+      histos.add("hDcaSignedConv", "MC truth e^{#pm} from photon conversions, after track selection;#it{p}_{T} (GeV/#it{c});DCA_{xy} #times #it{q} #times sign(#it{B}) (cm)", kTH2D, {{axisPtEl}, {axisDcaSig}});
+      histos.add("hDcaSignedDalitz", "MC truth e^{#pm} from Dalitz decays, after track selection;#it{p}_{T} (GeV/#it{c});DCA_{xy} #times #it{q} #times sign(#it{B}) (cm)", kTH2D, {{axisPtEl}, {axisDcaSig}});
+    }
+
     // DCA_xy x q x sign(B) per MC electron source species
     if (doprocessMc && fillDcaSignedMcSpecies) {
       const AxisSpec axisPtSpecies{axisPtEl, "#it{p}_{T} (GeV/#it{c})"};
@@ -826,25 +834,30 @@ struct HfTaskSingleElectron {
       if (fillDcaSignedMcSpecies) {
         fillDcaSignedSpecies(track, source, mpdg);
       }
+      double const dcaSigned = track.dcaXY() * track.sign() * bFieldSign;
 
       if (source == DirectBeauty || source == BeautyCharm) {
         histos.fill(HIST("hPdgB"), mpdg);
         histos.fill(HIST("hDcaBeauty"), track.pt(), track.dcaXY());
+        histos.fill(HIST("hDcaSignedBeauty"), track.pt(), dcaSigned);
       }
 
       if (source == DirectCharm) {
         histos.fill(HIST("hPdgC"), mpdg);
         histos.fill(HIST("hDcaCharm"), track.pt(), track.dcaXY());
+        histos.fill(HIST("hDcaSignedCharm"), track.pt(), dcaSigned);
       }
 
       if (source >= GammaPi0 && source <= GammaSigma) {
         histos.fill(HIST("hPdgCo"), mpdg);
         histos.fill(HIST("hDcaConv"), track.pt(), track.dcaXY());
+        histos.fill(HIST("hDcaSignedConv"), track.pt(), dcaSigned);
       }
 
       if (source >= Pi0 && source <= Sigma) {
         histos.fill(HIST("hPdgDa"), mpdg);
         histos.fill(HIST("hDcaDalitz"), track.pt(), track.dcaXY());
+        histos.fill(HIST("hDcaSignedDalitz"), track.pt(), dcaSigned);
       }
 
       if (track.tpcNSigmaEl() < nSigmaTpcHadronMax && track.tpcNSigmaEl() > nSigmaTpcHadronMin)
