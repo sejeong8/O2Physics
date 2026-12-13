@@ -43,6 +43,7 @@
 #include <ReconstructionDataFormats/Track.h>
 #include <ReconstructionDataFormats/Vertex.h>
 
+#include <THnSparse.h>
 #include <TPDGCode.h>
 
 #include <algorithm>
@@ -89,6 +90,29 @@ enum SourceType {
   Else = 27
 };
 
+// electron source species of the MC source sparse (axis "electron source")
+enum McSourceSpecies {
+  BeautyB0 = 0, // electrons from primary beauty hadrons, by species
+  BeautyBPlus,
+  BeautyBs,
+  BeautyLambdaB,
+  BeautyOther,
+  BeautyCharmD0, // electrons from non-prompt charm hadrons, by charm species
+  BeautyCharmDPlus,
+  BeautyCharmDs,
+  BeautyCharmLambdaC,
+  BeautyCharmOther,
+  CharmD0, // electrons from prompt charm hadrons, by species
+  CharmDPlus,
+  CharmDs,
+  CharmLambdaC,
+  CharmOther,
+  Conversion,
+  Dalitz,
+  OtherElectron,
+  NMcSourceSpecies
+};
+
 struct HfTaskSingleElectron {
 
   // Produces
@@ -121,6 +145,7 @@ struct HfTaskSingleElectron {
 
   Configurable<float> bFieldSign{"bFieldSign", 1.f, "sign of the L3 magnetic field (+1 or -1), used in DCA_xy x charge x sign(B)"};
   Configurable<bool> fillDcaSignedMcSpecies{"fillDcaSignedMcSpecies", false, "MC: fill DCA_xy x charge x sign(B) per source species (e from B0, B+-, prompt D0, D+-) and sub-generator, after track selection, no PID"};
+  Configurable<bool> fillDcaSignedMcSource{"fillDcaSignedMcSource", false, "MC: fill a sparse of DCA_xy x charge x sign(B) per electron source species with mother pT, beauty pT, sub-generator and eID flag, after track selection"};
 
   // PV refit (processDataPvRefit)
   Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "URL of the CCDB repository"};
@@ -152,6 +177,7 @@ struct HfTaskSingleElectron {
   ConfigurableAxis axisDcaSigned{"axisDcaSigned", {4000, -0.2, 0.2}, "DCA_xy x charge x sign(B) bins (cm)"};
   ConfigurableAxis axisNContrib{"axisNContrib", {VARIABLE_WIDTH, 0., 5., 10., 15., 20., 25., 30., 40., 50., 60., 80., 100., 150., 250.}, "number of PV contributors bins"};
   ConfigurableAxis axisDcaSignedMcSpecies{"axisDcaSignedMcSpecies", {400, -0.1, 0.1}, "DCA_xy x charge x sign(B) bins of the MC species DCA histograms (cm)"};
+  ConfigurableAxis axisMotherPt{"axisMotherPt", {VARIABLE_WIDTH, 0.f, 0.5f, 1.f, 1.5f, 2.f, 2.5f, 3.f, 4.f, 5.f, 6.f, 8.f, 10.f, 12.f, 16.f, 20.f, 30.f}, "pt bins of the electron mother and beauty ancestor in the MC source sparse"};
 
   // Histogram registry
   HistogramRegistry histos{"histos"};
@@ -243,14 +269,26 @@ struct HfTaskSingleElectron {
     }
 
     // DCA_xy x q x sign(B) per MC electron source species
+    const AxisSpec axisPtSpecies{axisPtEl, "#it{p}_{T} (GeV/#it{c})"};
+    const AxisSpec axisDcaSigSpecies{axisDcaSignedMcSpecies, "DCA_{xy} #times #it{q} #times sign(#it{B}) (cm)"};
+    const AxisSpec axisSubGenerator{3, -1.5, 1.5, "sub-generator ID"};
     if (doprocessMc && fillDcaSignedMcSpecies) {
-      const AxisSpec axisPtSpecies{axisPtEl, "#it{p}_{T} (GeV/#it{c})"};
-      const AxisSpec axisDcaSigSpecies{axisDcaSignedMcSpecies, "DCA_{xy} #times #it{q} #times sign(#it{B}) (cm)"};
-      const AxisSpec axisSubGenerator{3, -1.5, 1.5, "sub-generator ID"};
       histos.add("hDcaSignedRecElFromB0", "MC truth e^{#pm} with first mother B^{0}, after track selection", kTH3D, {axisPtSpecies, axisDcaSigSpecies, axisSubGenerator});
       histos.add("hDcaSignedRecElFromBPlus", "MC truth e^{#pm} with first mother B^{#pm}, after track selection", kTH3D, {axisPtSpecies, axisDcaSigSpecies, axisSubGenerator});
       histos.add("hDcaSignedRecElFromD0", "MC truth e^{#pm} with first mother D^{0}, no beauty ancestor, after track selection", kTH3D, {axisPtSpecies, axisDcaSigSpecies, axisSubGenerator});
       histos.add("hDcaSignedRecElFromDPlus", "MC truth e^{#pm} with first mother D^{#pm}, no beauty ancestor, after track selection", kTH3D, {axisPtSpecies, axisDcaSigSpecies, axisSubGenerator});
+    }
+    if (doprocessMc && fillDcaSignedMcSource) {
+      const AxisSpec axisSource{NMcSourceSpecies, -0.5, NMcSourceSpecies - 0.5, "electron source"};
+      const AxisSpec axisMotherPtSource{axisMotherPt, "#it{p}_{T}^{mother} (GeV/#it{c})"};
+      const AxisSpec axisBeautyPtSource{axisMotherPt, "#it{p}_{T}^{beauty} (GeV/#it{c})"};
+      const AxisSpec axisEid{2, -0.5, 1.5, "passed eID"};
+      histos.add("hDcaSignedRecElSource", "MC truth e^{#pm} after track selection", kTHnSparseF, {axisPtSpecies, axisDcaSigSpecies, axisSource, axisMotherPtSource, axisBeautyPtSource, axisSubGenerator, axisEid});
+      static constexpr std::array<const char*, NMcSourceSpecies> SourceLabels = {"b: B^{0}", "b: B^{#pm}", "b: B_{s}^{0}", "b: #Lambda_{b}^{0}", "b: other", "b#rightarrowc: D^{0}", "b#rightarrowc: D^{#pm}", "b#rightarrowc: D_{s}^{#pm}", "b#rightarrowc: #Lambda_{c}^{#pm}", "b#rightarrowc: other", "c: D^{0}", "c: D^{#pm}", "c: D_{s}^{#pm}", "c: #Lambda_{c}^{#pm}", "c: other", "conversion", "Dalitz", "other e^{#pm}"};
+      auto hSource = histos.get<THnSparse>(HIST("hDcaSignedRecElSource"));
+      for (int iSource = 0; iSource < NMcSourceSpecies; ++iSource) {
+        hSource->GetAxis(2)->SetBinLabel(iSource + 1, SourceLabels[iSource]);
+      }
     }
 
     if (doprocessData && doprocessDataPvRefit) {
@@ -369,6 +407,71 @@ struct HfTaskSingleElectron {
     }
   }
 
+  static int charmSpeciesOffset(int pdgAbs)
+  {
+    switch (pdgAbs) {
+      case Pdg::kD0:
+        return 0;
+      case Pdg::kDPlus:
+        return 1;
+      case Pdg::kDS:
+        return 2;
+      case Pdg::kLambdaCPlus:
+        return 3;
+      default:
+        return 4;
+    }
+  }
+
+  static int beautySpeciesOffset(int pdgAbs)
+  {
+    switch (pdgAbs) {
+      case Pdg::kB0:
+        return 0;
+      case Pdg::kBPlus:
+        return 1;
+      case Pdg::kBS:
+        return 2;
+      case Pdg::kLambdaB0:
+        return 3;
+      default:
+        return 4;
+    }
+  }
+
+  // sourcePt: pt of the beauty ancestor for BeautyCharm (from getElecSource)
+  template <typename TrackType>
+  void fillDcaSignedSource(const TrackType& track, int source, int sourcePdg, double sourcePt)
+  {
+    if (!track.has_mcParticle() || source == NotElec) {
+      return;
+    }
+    auto const mcParticle = track.mcParticle();
+    auto const mothers = mcParticle.template mothers_as<aod::McParticles>();
+    // first mother (the charm hadron for BeautyCharm); pt and beauty pt go to the underflow when not available
+    double const motherPt = mothers.size() ? mothers.front().pt() : -1.;
+    int const motherPdgAbs = mothers.size() ? std::abs(mothers.front().pdgCode()) : 0;
+    double beautyPt = -1.;
+    int species = OtherElectron;
+    if (source == DirectBeauty) {
+      species = BeautyB0 + beautySpeciesOffset(sourcePdg);
+      beautyPt = motherPt;
+    } else if (source == BeautyCharm) {
+      species = BeautyCharmD0 + charmSpeciesOffset(motherPdgAbs);
+      beautyPt = sourcePt;
+    } else if (source == DirectCharm) {
+      species = CharmD0 + charmSpeciesOffset(sourcePdg);
+    } else if (source >= GammaPi0 && source <= GammaSigma) {
+      species = Conversion;
+    } else if (source >= Pi0 && source <= Sigma) {
+      species = Dalitz;
+    }
+    int const subGeneratorId = std::min(mcParticle.template mcCollision_as<aod::McCollisions>().getSubGeneratorId(), 1);
+    bool const passedEid = std::abs(track.tofNSigmaEl()) <= nSigmaTofMax && track.tpcNSigmaEl() >= nSigmaTpcMin && track.tpcNSigmaEl() <= nSigmaTpcMax;
+    double const dcaSigned = track.dcaXY() * track.sign() * bFieldSign;
+    histos.fill(HIST("hDcaSignedRecElSource"), track.pt(), dcaSigned, species, motherPt, beautyPt, subGeneratorId, passedEid ? 1 : 0);
+  }
+
   template <typename TrackType>
   bool trackSel(const TrackType& track)
   {
@@ -433,9 +536,9 @@ struct HfTaskSingleElectron {
     int motherPdg = -999;
     int grmotherPdg = -999;
     int ggrmotherPdg = -999; // mother, grand mother, grand grand mother pdg
-    int motherPt = -999.;
-    int grmotherPt = -999;
-    int ggrmotherPt = -999.; // mother, grand mother, grand grand mother pt
+    double motherPt = -999.;
+    double grmotherPt = -999.;
+    double ggrmotherPt = -999.; // mother, grand mother, grand grand mother pt
 
     auto partMother = mcpart.template mothers_as<aod::McParticles>(); // first mother particle of electron
     auto partMotherCopy = partMother;                                 // copy of the first mother
@@ -833,6 +936,9 @@ struct HfTaskSingleElectron {
       int const source = getElecSource(track, mpt, mpdg);
       if (fillDcaSignedMcSpecies) {
         fillDcaSignedSpecies(track, source, mpdg);
+      }
+      if (fillDcaSignedMcSource) {
+        fillDcaSignedSource(track, source, mpdg, mpt);
       }
       double const dcaSigned = track.dcaXY() * track.sign() * bFieldSign;
 
